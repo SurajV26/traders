@@ -2,7 +2,6 @@ function Badge({
   label,
   color,
   bg,
-  C,
 }) {
   const backgroundColor =
     bg || `${color}1A`;

@@ -1,0 +1,5 @@
+$kind: collection
+name: Axiom Market Desk
+description: Read-only checks for the local login boundary.
+variables:
+  baseUrl: "http://localhost:5173"

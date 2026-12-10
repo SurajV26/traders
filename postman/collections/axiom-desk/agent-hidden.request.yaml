@@ -1,0 +1,15 @@
+$kind: http-request
+name: Agent evidence requires login
+order: 3000
+method: GET
+url: "{{baseUrl}}/api/agent?symbol=RELIANCE.NS"
+queryParams:
+  symbol: RELIANCE.NS
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Market agent evidence is private", () => {
+        pm.response.to.have.status(401);
+        pm.expect(pm.response.json().setup).to.be.undefined;
+      });

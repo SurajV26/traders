@@ -1,0 +1,13 @@
+$kind: http-request
+name: Market data requires login
+order: 2000
+method: GET
+url: "{{baseUrl}}/api/market"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Market data is private", () => {
+        pm.response.to.have.status(401);
+        pm.expect(pm.response.json().rows).to.be.undefined;
+      });
