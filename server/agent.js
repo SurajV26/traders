@@ -42,9 +42,14 @@ export function tradeSetup(context, feed) {
     const reviewAt = reviewDeadline(base.closeAt, feed.sessionCloseAt);
     if (reviewAt <= feed.checkedAt) return wait("The time for this buy plan has passed.", "Wait for another fresh setup.");
     const risk = 2 * study.atr;
+    const stop = bar.close - risk;
+    const target = bar.close + 2 * risk;
+    if (Number.isFinite(feed.price) && (feed.price <= stop || feed.price >= target)) {
+      return wait("The latest price has already reached a sell level for this plan.", "Wait for a new buy setup.");
+    }
     return { ...base, action: "BUY", reason: "The daily trend is up. The 5-minute price closed above its recent high with enough trading volume.",
       next: "Check the current price against the buy price below.",
-      plan: { entry: bar.close, stop: bar.close - risk, target: bar.close + 2 * risk, reviewAt } };
+      plan: { entry: bar.close, stop, target, reviewAt } };
   }
   return context.signal.action !== "BUY"
     ? wait("The daily price and volume checks do not support a buy yet.", "Wait for the buy checks to pass.")
@@ -75,7 +80,7 @@ function requestedChart(question, selected) {
   const words = question.toLowerCase().split(/[^a-z0-9-]+/);
   const text = words.join(" ");
   const padded = ` ${text} `;
-  const tickerWords = new Set(question.toUpperCase().match(/[A-Z0-9^][A-Z0-9.^=/&-]*/g) ?? []);
+  const tickerWords = new Set((question.toUpperCase().match(/[A-Z0-9^][A-Z0-9.^=/&-]*/g) ?? []).map((word) => word.replace(/\.+$/, "")));
   const exact = directory.filter(({ symbol }) => tickerWords.has(symbol));
   const named = directory.filter(({ ticker, name, aliases }) => [ticker, name, ...aliases].some((alias) => {
     const key = alias.toLowerCase().replace(/[^a-z0-9-]+/g, " ");
@@ -97,7 +102,7 @@ function requestedChart(question, selected) {
 
 function fallbackFacts(question) {
   if (/news|headlines?|khabar|khbar|samachar/i.test(question)) return ["news", "signal"];
-  if (/global|nifty|benchmark|index/i.test(question)) return ["global", "signal"];
+  if (/global|benchmark|index/i.test(question)) return ["global", "signal"];
   if (/price|ltp|rate|bhaav/i.test(question)) return ["price", "signal"];
   return ["signal", "levels"];
 }
@@ -143,7 +148,8 @@ export function createAgent({ market, intraday, model, clock = Date.now }) {
     const match = fallbackFacts(question);
     const preferred = model.choose(question, facts, 2, true);
     const ids = await preferred.catch(() => null);
-    const used = ids?.length ? ids : match;
+    const asksForPlan = /\b(buy|sell|hold|exit|stop|target|profit|signal|plan)\b/i.test(question);
+    const used = asksForPlan ? [...new Set(["signal", "levels", ...(ids ?? [])])].slice(0, 3) : ids?.length ? ids : match;
     const includesNews = used.includes("news");
     const prefix = action ? `Opened ${asset.ticker}${action.view ? ` · ${action.view === "live" ? "Live" : "Daily"}` : ""}. ` : "";
     return {

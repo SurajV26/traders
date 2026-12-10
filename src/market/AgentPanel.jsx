@@ -52,12 +52,12 @@ export default function AgentPanel({ symbol, data, error, expire, applyChart }) 
       </header>
       {data?.summary && !error && <p className="agent-brief">{data.summary}</p>}
       {setup?.levels && !error && <dl className="agent-levels">
-        <div><dt>Support</dt><dd>{money(setup.levels.support, currency)}</dd></div>
-        <div><dt>Resistance</dt><dd>{money(setup.levels.resistance, currency)}</dd></div>
+        <div><dt>Recent low</dt><dd>{money(setup.levels.support, currency)}</dd></div>
+        <div><dt>Recent high</dt><dd>{money(setup.levels.resistance, currency)}</dd></div>
         <div><dt>5m trend</dt><dd className={setup.trend}>{setup.trend === "up" ? "Up" : setup.trend === "down" ? "Down" : "Mixed"}</dd></div>
       </dl>}
       {data && !error && <div className="agent-context">
-        <span><span>Daily filter</span> <b>{data.dailyAction}</b></span>
+        {!data.asset.chartOnly && <span><span>Daily check</span> <b>{data.dailyAction}</b></span>}
         <span><span>{data.benchmark.name}</span> <b className={tone(data.benchmark.change)}>{percent(data.benchmark.change)}</b></span>
         {data.priceSource?.url && <a href={data.priceSource.url} target="_blank" rel="noreferrer">{data.priceSource.name} <Icon name="arrow" size={12} /></a>}
       </div>}

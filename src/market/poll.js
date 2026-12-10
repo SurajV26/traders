@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./format.js";
 
-export function usePolling(url, interval, expire) {
+export function usePolling(url, interval, expire, { delay = 0, refreshKey = 0 } = {}) {
   const [latest, setLatest] = useState(null);
   const [failure, setFailure] = useState(null);
 
@@ -36,7 +36,7 @@ export function usePolling(url, interval, expire) {
     function onVisible() {
       if (!document.hidden) refresh();
     }
-    refresh();
+    timer = window.setTimeout(refresh, delay);
     window.addEventListener("online", refresh);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -45,7 +45,7 @@ export function usePolling(url, interval, expire) {
       window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [url, interval, expire]);
+  }, [url, interval, expire, delay, refreshKey]);
 
   return {
     data: latest?.url === url ? latest.data : null,

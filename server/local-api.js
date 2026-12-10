@@ -5,6 +5,10 @@ import { createMarket, SCAN_MS } from "./market.js";
 import { assets, assetInfo, directory, listedBySymbol, marketGroups } from "./instruments.js";
 import { createIntraday } from "./intraday.js";
 import { createLocalModel } from "./local-model.js";
+import { WATCHED_ASSETS } from "./monitor.js";
+import { openMonitorStore } from "./monitor-store.js";
+
+const HOUR = 3_600_000;
 
 const routes = {
   "/api/auth/session": ["GET"],
@@ -19,6 +23,8 @@ const routes = {
   "/api/agent": ["GET"],
   "/api/agent/ask": ["POST"],
   "/api/scan": ["POST"],
+  "/api/monitor": ["GET"],
+  "/api/positions": ["POST", "DELETE"],
 };
 const publicRoutes = new Set(["/api/auth/session", "/api/auth/setup", "/api/auth/login"]);
 const catalog = { markets: marketGroups, rows: directory.map(assetInfo) };
@@ -57,7 +63,20 @@ async function readJson(req) {
   }
 }
 
-export function localApi({ market, intraday, auth, agent, heatmap }) {
+function validatedPlan(input, asset, legacy) {
+  if (!input || !asset || asset.chartOnly) return null;
+  const { entry, stop, target, startedAt, reviewAt } = input;
+  if (![entry, stop, target].every(Number.isFinite) || !(0 < stop && stop < entry && entry < target)) return null;
+  if (![startedAt, reviewAt].every(Number.isSafeInteger) || startedAt <= 0 || startedAt > Date.now() + 60_000
+    || reviewAt < startedAt || reviewAt - startedAt > HOUR) return null;
+  const savedExit = legacy ? input.exit : null;
+  const exit = savedExit && ["time", "stop", "target", "signal"].includes(savedExit.kind)
+    && Number.isSafeInteger(savedExit.at) && savedExit.at >= startedAt && savedExit.at <= reviewAt
+    ? { kind: savedExit.kind, at: savedExit.at, price: Number.isFinite(savedExit.price) ? savedExit.price : null } : null;
+  return { entry, stop, target, startedAt, reviewAt, currency: asset.currency, exit };
+}
+
+export function localApi({ market, intraday, auth, agent, heatmap, monitor }) {
   return async (req, res, next) => {
     const url = URL.parse(req.url, "http://localhost");
     if (!url) return send(res, 400, { error: "Invalid request address." });
@@ -85,6 +104,23 @@ export function localApi({ market, intraday, auth, agent, heatmap }) {
         const body = await readJson(req);
         const result = await auth.authenticate({ header, body, secure, setup: path.endsWith("setup") });
         return send(res, result.status, result.data ?? { error: result.error }, result.cookie);
+      }
+      if (path === "/api/monitor") return send(res, 200, { ...monitor.summary(), tickerCount: WATCHED_ASSETS.length });
+      if (path === "/api/positions") {
+        if (method === "DELETE") {
+          const id = Number(url.searchParams.get("id"));
+          if (!Number.isSafeInteger(id) || id < 1) return send(res, 400, { error: "Choose a valid tracked buy." });
+          monitor.stop(id);
+          return send(res, 200, { ok: true });
+        }
+        const body = await readJson(req);
+        const legacy = body?.legacy === true;
+        const asset = listedBySymbol.get(body?.symbol);
+        const plan = validatedPlan(body?.plan, asset, legacy);
+        if (!plan) return send(res, 400, { error: "Choose a stock, ETF or coin and enter valid buy, loss and profit prices." });
+        const position = monitor.track(asset.symbol, plan);
+        if (!legacy && position?.startedAt !== plan.startedAt) return send(res, 409, { error: "Stop the existing plan before tracking a new one." });
+        return send(res, 200, { position });
       }
       const mode = url.searchParams.get("mode") ?? "market";
       if (!["market", "demo"].includes(mode) || (mode === "demo" && !["/api/market", "/api/analysis"].includes(path))) {
@@ -125,12 +161,13 @@ export function localApi({ market, intraday, auth, agent, heatmap }) {
 export function marketPlugin({ root, growwToken, dataDir = ".axiom" }) {
   function configure(server) {
     const auth = openAuth(resolve(root, dataDir, "auth.sqlite"));
+    const monitor = openMonitorStore(resolve(root, dataDir, "monitor.sqlite"));
     const market = createMarket({ growwToken });
     const intraday = createIntraday({ growwToken });
     const model = createLocalModel(resolve(root, ".axiom"));
     const agent = createAgent({ market, intraday, model });
     const heatmap = createHeatmap({ market, intraday });
-    server.middlewares.use(localApi({ market, intraday, auth, agent, heatmap }));
+    server.middlewares.use(localApi({ market, intraday, auth, agent, heatmap, monitor }));
     const refresh = () => market.scan().catch(() => console.warn("Axiom could not refresh the daily market snapshot."));
     const interval = setInterval(refresh, SCAN_MS);
     interval.unref();
@@ -139,6 +176,7 @@ export function marketPlugin({ root, growwToken, dataDir = ".axiom" }) {
       clearInterval(interval);
       market.close();
       auth.close();
+      monitor.close();
       model.close();
     });
   }

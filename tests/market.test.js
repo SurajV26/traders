@@ -10,8 +10,10 @@ import { createPriceLoader } from "../server/feeds.js";
 import { bySymbol } from "../server/instruments.js";
 import { localApi } from "../server/local-api.js";
 import { createIntraday } from "../server/intraday.js";
+import { createHeatmap } from "../server/agent.js";
 import { openAuth } from "../server/auth.js";
 import { createMarket } from "../server/market.js";
+import { openMonitorStore } from "../server/monitor-store.js";
 import { advancePaper, newBook, openPaperStore, setEntries } from "../server/paper.js";
 import { priceExit } from "../server/strategy.js";
 
@@ -194,13 +196,14 @@ test("local login protects the feeds and agent, rejects a second owner and revok
   const market = createMarket({ path: ":memory:", fetcher: async () => new Response("", { status: 503 }) });
   const auth = openAuth(":memory:");
   const intraday = createIntraday({ fetcher: async () => new Response("", { status: 503 }) });
-  const middleware = localApi({ market, intraday, auth });
+  const monitor = openMonitorStore(":memory:");
+  const middleware = localApi({ market, intraday, auth, monitor, heatmap: createHeatmap({ market, intraday }) });
   const json = { "content-type": "application/json" };
   const credentials = JSON.stringify({ username: "qa-owner", password: "qa-login-example-578" });
   try {
     const fresh = await call(middleware, "GET", "/api/auth/session");
     assert.deepEqual(fresh.result, { authenticated: false, needsSetup: true, username: null });
-    for (const path of ["/api/market", "/api/intraday?symbol=RELIANCE.NS", "/api/agent?symbol=RELIANCE.NS", "/api/heatmap"]) {
+    for (const path of ["/api/market", "/api/instruments", "/api/intraday?symbol=RELIANCE.NS", "/api/agent?symbol=RELIANCE.NS", "/api/heatmap", "/api/monitor"]) {
       assert.equal((await call(middleware, "GET", path)).status, 401);
     }
     const onboard = await call(middleware, "POST", "/api/auth/setup", credentials, json);
@@ -222,6 +225,34 @@ test("local login protects the feeds and agent, rejects a second owner and revok
     const offline = await call(middleware, "GET", "/api/market", "", signedIn);
     assert.equal(offline.result.readyCount, 0);
     assert.ok(offline.result.rows.every((item) => item.action === "WAIT" && item.close === null));
+    const catalog = await call(middleware, "GET", "/api/instruments", "", signedIn);
+    assert.equal(catalog.status, 200);
+    assert.equal(new Set(catalog.result.rows.map((row) => row.symbol)).size, catalog.result.rows.length);
+    assert.ok(catalog.result.rows.length >= 100);
+    assert.ok(catalog.result.markets.every((group) => catalog.result.rows.some((row) => row.market === group)));
+    const page = await call(middleware, "GET", "/api/heatmap?symbols=GC%3DF,RELIANCE.BO", "", signedIn);
+    assert.equal(page.status, 200);
+    assert.deepEqual(page.result.rows.map((row) => [row.symbol, row.status]), [["GC=F", "unavailable"], ["RELIANCE.BO", "unavailable"]]);
+    assert.equal((await call(middleware, "GET", "/api/heatmap?symbols=GC%3DF,GC%3DF", "", signedIn)).status, 400);
+    assert.equal((await call(middleware, "GET", "/api/heatmap?symbols=MISSING", "", signedIn)).status, 404);
+    const expanded = await call(middleware, "GET", "/api/analysis?symbol=7203.T", "", signedIn);
+    assert.equal(expanded.result.asset.name, "Toyota Motor");
+    assert.deepEqual(expanded.result.candles, []);
+    const startedAt = Date.now();
+    const plan = { entry: 100, stop: 90, target: 110, startedAt, reviewAt: startedAt + 60_000 };
+    const track = (symbol, setup, headers = { ...signedIn, ...json }) =>
+      call(middleware, "POST", "/api/positions", JSON.stringify({ symbol, plan: setup }), headers);
+    assert.equal((await track("AAPL", plan, json)).status, 401);
+    assert.equal((await track("AAPL", plan, { ...signedIn, ...json, origin: "https://example.com" })).status, 403);
+    assert.equal((await track("GC=F", plan)).status, 400);
+    const tracked = await track("AAPL", plan);
+    assert.equal(tracked.status, 200);
+    const id = tracked.result.position.id;
+    assert.equal((await track("AAPL", plan)).result.position.id, id);
+    assert.equal((await track("AAPL", { ...plan, startedAt: startedAt + 1 })).status, 409);
+    assert.equal((await call(middleware, "GET", "/api/monitor", "", signedIn)).result.positions[0].symbol, "AAPL");
+    assert.equal((await call(middleware, "DELETE", `/api/positions?id=${id}`, "", signedIn)).status, 200);
+    assert.deepEqual((await call(middleware, "GET", "/api/monitor", "", signedIn)).result.positions, []);
     assert.equal((await call(middleware, "GET", "/api/paper", "", signedIn)).status, 404);
     assert.equal((await call(middleware, "GET", "/api/intraday?symbol=MISSING", "", signedIn)).status, 404);
     assert.equal((await call(middleware, "GET", "/api/intraday?symbol=RELIANCE.NS&mode=demo", "", signedIn)).status, 400);
@@ -232,5 +263,6 @@ test("local login protects the feeds and agent, rejects a second owner and revok
   } finally {
     market.close();
     auth.close();
+    monitor.close();
   }
 });

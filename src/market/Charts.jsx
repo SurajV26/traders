@@ -44,7 +44,7 @@ function chartLayout(width, height, count) {
   return { left, right, top, priceBottom, volumeBottom, step: (right - left) / count };
 }
 
-function paintChart(canvas, dims, bars, currency, selected, live, lastPrice) {
+function paintChart(canvas, dims, bars, currency, selected, live, lastPrice, digits) {
   const { width, height } = dims;
   const { left, right, top, priceBottom, volumeBottom, step } = chartLayout(width, height, bars.length);
   const ctx = canvas.getContext("2d");
@@ -57,6 +57,7 @@ function paintChart(canvas, dims, bars, currency, selected, live, lastPrice) {
   const span = Math.max(...allValues) - Math.min(...allValues) || allValues[0] * 0.04;
   const min = Math.min(...allValues) - span * 0.09;
   const max = Math.max(...allValues) + span * 0.09;
+  const axisDigits = digits ?? (max < 1 ? 5 : max < 200 ? 2 : 0);
   const maxVolume = Math.max(...bars.map((bar) => bar.volume ?? 0), 1);
   const x = (index) => left + (index + 0.5) * step;
   const y = (value) => top + (priceBottom - top) * (max - value) / (max - min);
@@ -75,7 +76,7 @@ function paintChart(canvas, dims, bars, currency, selected, live, lastPrice) {
     const lineY = y(price);
     drawLine(left, lineY, right, lineY, COLORS.grid);
     ctx.fillStyle = COLORS.text;
-    ctx.fillText(number(price, max < 200 ? 2 : 0), right + 9, lineY);
+    ctx.fillText(number(price, axisDigits), right + 9, lineY, width - right - 10);
   }
   drawLine(left, volumeBottom, right, volumeBottom, COLORS.grid);
   const ticks = width > 520 ? 5 : 3;
@@ -132,10 +133,10 @@ function paintChart(canvas, dims, bars, currency, selected, live, lastPrice) {
   ctx.fillStyle = "#305945";
   ctx.fillRect(right + 2, referenceY - 9, width - right - 4, 18);
   ctx.fillStyle = "#d8f3e5";
-  ctx.fillText(money(reference, currency, reference < 1_000_000 ? 2 : 0), right + 7, referenceY, width - right - 12);
+  ctx.fillText(money(reference, currency, reference < 1_000_000 ? digits : 0), right + 7, referenceY, width - right - 12);
 }
 
-export function PriceChart({ candles, currency, days = 92, live = false, lastPrice = null }) {
+export function PriceChart({ candles, currency, days = 92, live = false, lastPrice = null, digits }) {
   const frameRef = useRef(null);
   const canvasRef = useRef(null);
   const pointers = useRef(new Map());
@@ -159,8 +160,8 @@ export function PriceChart({ candles, currency, days = 92, live = false, lastPri
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (dims?.width && bars.length) paintChart(canvasRef.current, dims, bars, currency, selected, live, visible.follows ? lastPrice : null);
-  }, [bars, currency, dims, selected, live, lastPrice, visible.follows]);
+    if (dims?.width && bars.length) paintChart(canvasRef.current, dims, bars, currency, selected, live, visible.follows ? lastPrice : null, digits);
+  }, [bars, currency, dims, selected, live, lastPrice, visible.follows, digits]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -267,13 +268,14 @@ export function PriceChart({ candles, currency, days = 92, live = false, lastPri
     event.preventDefault();
   }
   const bar = bars[selected ?? bars.length - 1];
+  const readoutDigits = digits ?? (bar?.close < 1 ? 5 : 2);
   return (
     <>
       <div className="chart-key">
         {live ? <span>5 min · IST</span> : <><span><i className="ema20" />EMA 20</span><span><i className="ema50" />EMA 50</span></>}
         <span><i className="volume" />Volume</span>
         {bar && <span className="chart-readout">{live ? `${chartDay(bar.openAt)} ${chartClock(bar.openAt)}` : shortDate(bar.date)}
-          <b>O</b> {number(bar.open)} <b>H</b> {number(bar.high)} <b>L</b> {number(bar.low)} <b>C</b> {number(bar.close)}</span>}
+          <b>O</b> {number(bar.open, readoutDigits)} <b>H</b> {number(bar.high, readoutDigits)} <b>L</b> {number(bar.low, readoutDigits)} <b>C</b> {number(bar.close, readoutDigits)}</span>}
       </div>
       <div className="chart-frame" ref={frameRef}>
         <canvas ref={canvasRef} tabIndex={0}

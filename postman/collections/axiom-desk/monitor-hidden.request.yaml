@@ -1,0 +1,14 @@
+$kind: http-request
+name: Background alerts require login
+order: 5000
+method: GET
+url: "{{baseUrl}}/api/monitor"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Background trade plans and alerts are private", () => {
+        pm.response.to.have.status(401);
+        pm.expect(pm.response.json().positions).to.be.undefined;
+        pm.expect(pm.response.json().alerts).to.be.undefined;
+      });

@@ -118,7 +118,7 @@ export const directory = [
     ["DOT-USD", "Polkadot"],
   ]),
   ...indices, ...currencies,
-  ...listings(futures, [["GC=F", "Gold futures"], ["SI=F", "Silver futures"], ["CL=F", "WTI crude oil futures"],
+  ...listings(futures, [["GC=F", "Gold futures", { aliases: ["Gold futures", "Gold"] }], ["SI=F", "Silver futures"], ["CL=F", "WTI crude oil futures"],
     ["BZ=F", "Brent crude futures"], ["NG=F", "Natural gas futures"], ["HG=F", "Copper futures"], ["ZW=F", "Wheat futures"]]),
 ];
 export const listedBySymbol = new Map(directory.map((asset) => [asset.symbol, asset]));

@@ -63,7 +63,7 @@ export default function IntradayChart({ symbol, market, openDaily }) {
   return (
     <>
       <div className="quote-row live-quote">
-        <span className="big-price">{money(feed?.price, feed?.currency)}</span>
+        <span className="big-price">{money(feed?.price, feed?.currency, market === "Forex" ? 4 : undefined)}</span>
         {Number.isFinite(feed?.change) && <span className={`quote-change ${tone(feed.change)}`} title={market === "Crypto" ? "24-hour change" : "Change since session open"}>
           <Icon name={feed.change < 0 ? "down" : "trend"} size={15} />{percent(feed.change)}
           <small>{market === "Crypto" ? "24h" : "session"}</small>
@@ -79,7 +79,7 @@ export default function IntradayChart({ symbol, market, openDaily }) {
         {feed && <span className="refresh-note">{failed ? "Retrying automatically" : `Checks every ${feed.refreshMs / 1_000}s`}</span>}
       </div>
       {feed?.candles.length ? (
-        <PriceChart candles={feed.candles} currency={feed.currency} live lastPrice={feed.price} />
+        <PriceChart candles={feed.candles} currency={feed.currency} live lastPrice={feed.price} digits={market === "Forex" ? 4 : undefined} />
       ) : (
         <div className="chart-placeholder">
           <Icon name="chart" size={28} />

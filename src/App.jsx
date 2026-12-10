@@ -3,23 +3,25 @@ import AgentPanel from "./market/AgentPanel.jsx";
 import { MarketMap, PricePanel } from "./market/Dashboard.jsx";
 import Login, { Brand } from "./market/Login.jsx";
 import Icon from "./market/Icon.jsx";
+import ScannerPanel from "./market/ScannerPanel.jsx";
+import TradePlan from "./market/TradePlan.jsx";
 import { api, DEFAULT_SYMBOL } from "./market/format.js";
 import { usePolling } from "./market/poll.js";
+import { useTradePlans } from "./market/positions.js";
 
 function MarketDesk({ username, expire }) {
-  const [symbol, setSymbol] = useState(DEFAULT_SYMBOL);
+  const [selectedSymbol, setSymbol] = useState(() => new URLSearchParams(window.location.search).get("symbol") ?? DEFAULT_SYMBOL);
   const [view, setView] = useState("live");
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const { monitor, error: monitorError, moveError, track, clear } = useTradePlans(username, expire);
   const { data: market } = usePolling("/api/market", 60_000, expire);
-  const { data: heatmap, error: mapError } = usePolling("/api/heatmap", 60_000, expire);
+  const { data: directory, error: directoryError } = usePolling("/api/instruments", 5 * 60_000, expire);
+  const symbol = directory?.rows.some((row) => row.symbol === selectedSymbol) ? selectedSymbol : DEFAULT_SYMBOL;
+  const plan = monitor?.positions.find((item) => item.symbol === symbol);
   const { data: daily, error: dailyError } = usePolling(view === "daily" ? `/api/analysis?symbol=${encodeURIComponent(symbol)}` : null, 60_000, expire);
   const { data: agent, error: agentError } = usePolling(`/api/agent?symbol=${encodeURIComponent(symbol)}`, 15_000, expire);
-  const rows = heatmap?.rows ?? (market?.rows ?? []).map((row) => ({
-    ...row, price: row.close, status: row.status === "ready" ? "daily" : row.status,
-  }));
-  const selected = market?.rows.find((row) => row.symbol === symbol) ?? rows.find((row) => row.symbol === symbol)
-    ?? daily?.asset ?? agent?.asset;
+  const selected = daily?.asset ?? directory?.rows.find((row) => row.symbol === symbol) ?? agent?.asset;
 
   function select(next) {
     setSymbol(next);
@@ -61,17 +63,23 @@ function MarketDesk({ username, expire }) {
       <main className="desk private-desk">
         <div className="page-heading">
           <h1>Market desk</h1>
-          {heatmap && <span className="desk-status"><i />{heatmap.rows.filter((row) => row.status === "updating").length} feeds updating</span>}
+          <a className="market-jump" href="#market-map"><Icon name="search" size={16} /> Find a market</a>
         </div>
         {logoutError && <div className="notice" role="alert"><Icon name="warning" size={16} />{logoutError}</div>}
+        <ScannerPanel monitor={monitor} error={monitorError} moveError={moveError} select={select} />
         <div className="market-workspace">
           <div className="market-main">
             <PricePanel asset={selected} symbol={symbol} detail={daily} view={view} changeView={setView}
-              loading={!daily && !dailyError} agent={agent} agentError={agentError} />
-            <MarketMap rows={rows} benchmarks={market?.benchmarks} scannedAt={market?.scannedAt}
-              updatedAt={heatmap?.at} error={mapError} symbol={symbol} select={select} />
+              loading={!daily && !dailyError} />
+            <MarketMap directory={directory} directoryError={directoryError} benchmarks={market?.benchmarks}
+              scannedAt={market?.scannedAt} symbol={symbol} select={select} expire={expire} />
           </div>
-          <AgentPanel symbol={symbol} data={agent} error={agentError} expire={expire} applyChart={applyChart} />
+          <div className="market-side">
+            <TradePlan key={symbol} asset={selected} symbol={symbol} data={agent} error={agentError}
+              tracked={plan} monitorOnline={monitor?.online && !monitorError}
+              track={(next) => track(symbol, next)} clear={() => clear(plan.id)} />
+            <AgentPanel symbol={symbol} data={agent} error={agentError} expire={expire} applyChart={applyChart} />
+          </div>
         </div>
       </main>
     </>

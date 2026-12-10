@@ -2,7 +2,7 @@ import { assets, benchmarks, instruments, bySymbol, listedBySymbol, assetInfo } 
 import { nextEligibleOpen } from "./calendar.js";
 import { createPriceLoader, SOURCES } from "./feeds.js";
 import { createNewsLoader, headlineRisk } from "./news.js";
-import { backtest, indicators, signalFor } from "./strategy.js";
+import { backtest, benchmarkTrend, indicators, signalFor, technicalAction } from "./strategy.js";
 import { makeDemo } from "./demo.js";
 import { advancePaper, openPaperStore, paperSize, paperView, setEntries, STARTING_CASH } from "./paper.js";
 
@@ -82,14 +82,17 @@ export function createMarket({ path, growwToken, fetcher = fetch, clock = Date.n
     return request;
   }
 
-  async function detailSnapshot(asset) {
-    const now = clock();
+  function dailyPrices(asset, now) {
     const reference = bySymbol.get(asset.benchmark) ?? asset;
-    const [series, benchmark, news, globalNews] = await Promise.all([
-      readPrice(asset, now), readPrice(reference, now), loadNews(asset, now), loadNews(null, now),
+    return Promise.all([readPrice(asset, now), readPrice(reference, now)]);
+  }
+
+  async function detailSnapshot(asset, now, withNews) {
+    const [[series, benchmark], news, globalNews] = await Promise.all([
+      dailyPrices(asset, now), withNews ? loadNews(asset, now) : NO_NEWS, withNews ? loadNews(null, now) : NO_NEWS,
     ]);
     return {
-      series: new Map([[reference.symbol, benchmark], [asset.symbol, series]]),
+      series: new Map([[asset.benchmark ?? asset.symbol, benchmark], [asset.symbol, series]]),
       news: new Map([[asset.symbol, news]]), globalNews,
       scannedAt: series.fetchedAt ?? new Date(now).toISOString(),
     };
@@ -134,7 +137,7 @@ export function createMarket({ path, growwToken, fetcher = fetch, clock = Date.n
     async analysis(symbol, mode) {
       const asset = listedBySymbol.get(symbol);
       if (!asset || (mode === "demo" && !assets.includes(asset))) return null;
-      const snapshot = mode === "demo" ? demo() : await detailSnapshot(asset);
+      const snapshot = mode === "demo" ? demo() : await detailSnapshot(asset, clock(), true);
       const { series, signal, benchmark, news, risk } = evaluate(snapshot, asset);
       const paper = path && assets.includes(asset) ? paperView(mode === "demo" ? demo().paper : book().read()) : null;
       const queued = paper?.pending.find((order) => order.symbol === symbol);
@@ -153,13 +156,19 @@ export function createMarket({ path, growwToken, fetcher = fetch, clock = Date.n
         paperSize: paper && !held ? paperSize(paper, asset, signal.plan) : null,
       };
     },
-    async agentContext(asset) {
-      const snapshot = await detailSnapshot(asset);
-      const { signal, series, benchmark, news, risk } = evaluate(snapshot, asset);
+    async agentContext(asset, { news = true } = {}) {
+      const snapshot = await detailSnapshot(asset, clock(), news);
+      const { signal, series, benchmark, news: headlines, risk } = evaluate(snapshot, asset);
       return {
         asset: assetInfo(asset), signal, quote: quote(series, asset),
-        benchmark: quote(benchmark, bySymbol.get(asset.benchmark) ?? asset), news, globalNews: snapshot.globalNews, risk: risk ?? null,
+        benchmark: quote(benchmark, bySymbol.get(asset.benchmark) ?? asset), news: headlines, globalNews: snapshot.globalNews, risk: risk ?? null,
       };
+    },
+    async passesBuyFilter(asset) {
+      const [series, benchmark] = await dailyPrices(asset, clock());
+      if (series.status !== "ready" || benchmark.status !== "ready") return false;
+      const candle = series.candles.at(-1);
+      return technicalAction(candle, series.studies.at(-1), benchmarkTrend(benchmark, candle)) === "BUY";
     },
     async quote(asset) {
       return quote(await readPrice(asset, clock()), asset);

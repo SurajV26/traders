@@ -1,4 +1,3 @@
-export const MARKETS = ["All markets", "India", "US", "Crypto"];
 export const DEFAULT_SYMBOL = "RELIANCE.NS";
 
 export function number(value, digits = 2) {
@@ -7,9 +6,13 @@ export function number(value, digits = 2) {
   }) : "—";
 }
 
-export function money(value, currency, digits = 2) {
-  const prefix = currency === "INR" ? "₹" : currency === "USD" ? "$" : "";
-  return Number.isFinite(value) ? `${value < 0 ? "−" : ""}${prefix}${number(Math.abs(value), digits)}` : "—";
+const prefixes = { INR: "₹", USD: "$", EUR: "€", GBP: "£", CAD: "CA$", AUD: "A$", HKD: "HK$", JPY: "¥", KRW: "₩" };
+
+export function money(value, currency, digits = Math.abs(value) > 0 && Math.abs(value) < 1 ? 5 : 2) {
+  if (!Number.isFinite(value)) return "—";
+  const prefix = prefixes[currency] ?? "";
+  const suffix = currency === "GBp" ? "p" : "";
+  return `${value < 0 ? "−" : ""}${prefix}${number(Math.abs(value), digits)}${suffix}`;
 }
 
 export function percent(value) {

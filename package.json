@@ -9,6 +9,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test",
+    "monitor": "node server/monitor-service.js",
     "preview": "vite preview"
   },
   "dependencies": {

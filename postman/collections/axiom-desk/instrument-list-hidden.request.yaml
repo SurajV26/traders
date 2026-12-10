@@ -1,0 +1,13 @@
+$kind: http-request
+name: Market list requires login
+order: 4000
+method: GET
+url: "{{baseUrl}}/api/instruments"
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("Visitors cannot see the market directory", () => {
+        pm.response.to.have.status(401);
+        pm.expect(pm.response.json().rows).to.be.undefined;
+      });
