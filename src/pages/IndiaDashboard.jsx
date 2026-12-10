@@ -3,12 +3,10 @@ import { useState } from "react";
 import CandleChart from "../components/charts/CandleChart";
 
 import Badge from "../components/ui/Badge";
-import ProgressBar from "../components/ui/ProgressBar";
 import SectionHeader from "../components/ui/SectionHeader";
 import StatCard from "../components/ui/StatCard";
 
 import indiaData from "../data/indiaData";
-import indiaStocks from "../data/indiaStocks";
 
 import { fetchAIAnalysis } from "../services/aiService";
 

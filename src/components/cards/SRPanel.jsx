@@ -1,7 +1,7 @@
 import Badge from "../ui/Badge";
 import StatCard from "../ui/StatCard";
 
-function SRPanel({ coin, data, currentPrice, C }) {
+function SRPanel({ data, currentPrice, C }) {
   if (!data) return null;
 
   const biasColor =

@@ -1,26 +1,15 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
 import CandleChart from "../components/charts/CandleChart";
 
-import NewsCard from "../components/cards/NewsCard";
-import SMCCard from "../components/cards/SMCCard";
-import SRPanel from "../components/cards/SRPanel";
-import WhaleCard from "../components/cards/WhaleCard";
 
-import Badge from "../components/ui/Badge";
-import LiveDot from "../components/ui/LiveDot";
-import SectionHeader from "../components/ui/SectionHeader";
 import StatCard from "../components/ui/StatCard";
 
-import newsData from "../data/newsData";
-import smcSignals from "../data/smcSignals";
 import supportResData from "../data/supportResData";
-import whaleAlerts from "../data/whaleAlerts";
 
 import { C } from "../utils/constants";
 import { genCandles } from "../utils/genCandles";
 
-import { fetchAIAnalysis } from "../services/aiService";
 
 function CryptoDashboard({ prices }) {
   const [activeTab, setActiveTab] =
@@ -28,18 +17,6 @@ function CryptoDashboard({ prices }) {
 
   const [selectedCoin, setSelectedCoin] =
     useState("BTC");
-
-  const [newsItems, setNewsItems] =
-    useState(newsData);
-
-  const [analyzingId, setAnalyzingId] =
-    useState(null);
-
-  const [aiSummary, setAiSummary] =
-    useState(null);
-
-  const [summaryLoading, setSummaryLoading] =
-    useState(false);
 
   const [alertsActive, setAlertsActive] =
     useState(false);
@@ -73,88 +50,6 @@ function CryptoDashboard({ prices }) {
     "whales",
     "alerts",
   ];
-
-  // AI ANALYSIS
-  const handleAIAnalyze = useCallback(
-    async (item) => {
-      if (item.aiAnalysis) return;
-
-      try {
-        setAnalyzingId(item.id);
-
-        const result = await fetchAIAnalysis(
-          "Analyze this crypto news.",
-          {
-            headline: item.headline,
-            source: item.source,
-            coin: item.coin,
-          }
-        );
-
-        setNewsItems((prev) =>
-          prev.map((news) =>
-            news.id === item.id
-              ? {
-                  ...news,
-                  aiAnalysis:
-                    result.shortTerm ||
-                    result.impact ||
-                    "No analysis available",
-                }
-              : news
-          )
-        );
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setAnalyzingId(null);
-      }
-    },
-    []
-  );
-
-  // MARKET SUMMARY
-  const generateMarketSummary =
-    useCallback(async () => {
-      try {
-        const cacheKey =
-          "crypto_summary_" +
-          new Date().getHours();
-
-        const cached =
-          sessionStorage.getItem(cacheKey);
-
-        if (cached) {
-          setAiSummary(JSON.parse(cached));
-          return;
-        }
-
-        setSummaryLoading(true);
-
-        const result =
-          await fetchAIAnalysis(
-            "Generate crypto market summary",
-            {
-              prices,
-              fearGreed: 64,
-              topNews: newsData
-                .slice(0, 4)
-                .map((news) => news.headline),
-            }
-          );
-
-        setAiSummary(result);
-
-        sessionStorage.setItem(
-          cacheKey,
-          JSON.stringify(result)
-        );
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setSummaryLoading(false);
-      }
-    }, [prices]);
 
   // ALERTS
   const triggerAlert = () => {

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-import Badge from "../components/ui/Badge";
 import LiveDot from "../components/ui/LiveDot";
 import ProgressBar from "../components/ui/ProgressBar";
 
