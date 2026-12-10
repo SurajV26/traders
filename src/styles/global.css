@@ -1,0 +1,162 @@
+@import url("https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap");
+
+:root {
+  --bg0: #050a0f;
+  --bg1: #0a1220;
+  --bg2: #0f1a2e;
+  --bg3: #162138;
+
+  --card: #0d1826;
+
+  --border: rgba(0, 200, 255, 0.08);
+  --border-hover: rgba(0, 200, 255, 0.2);
+
+  --cyan: #00c8ff;
+  --green: #00e5a0;
+  --red: #ff4d6a;
+  --amber: #ffb547;
+  --purple: #a78bfa;
+
+  --text: #e2ebf5;
+  --text-muted: #6b85a0;
+  --text-dim: #3d5470;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg0);
+  color: var(--text);
+  font-family: "Syne", sans-serif;
+  overflow-x: hidden;
+}
+
+/* Scrollbar */
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg1);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hover);
+  border-radius: 10px;
+}
+
+/* Reusable Classes */
+
+.mono {
+  font-family: "JetBrains Mono", monospace;
+}
+
+.btn {
+  cursor: pointer;
+  border: none;
+  outline: none;
+  background: none;
+  font-family: "Syne", sans-serif;
+  transition: 0.2s ease;
+}
+
+.anim-slide {
+  animation: slideIn 0.3s ease forwards;
+}
+
+.anim-glow {
+  animation: glow 2s ease-in-out infinite;
+}
+
+/* Inputs */
+
+select,
+input[type="text"],
+input[type="email"],
+input[type="number"] {
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-family: "Syne", sans-serif;
+  font-size: 13px;
+}
+
+select {
+  cursor: pointer;
+}
+
+select:focus,
+input:focus {
+  outline: 1px solid var(--cyan);
+}
+
+/* Animations */
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    box-shadow: 0 0 8px rgba(0, 200, 255, 0.2);
+  }
+
+  50% {
+    box-shadow: 0 0 20px rgba(0, 200, 255, 0.5);
+  }
+}
+
+@keyframes scanline {
+  0% {
+    transform: translateY(-100%);
+  }
+
+  100% {
+    transform: translateY(100vh);
+  }
+}
+
+@keyframes ticker {
+  0% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(-50%);
+  }
+}
